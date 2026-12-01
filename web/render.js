@@ -96,10 +96,11 @@ async function renderCharacter(c) {
   // header
   t(260, 70, c.name, HANDB, 15, "mm", INK, 176);
   t(260, 86, `“${c.epithet}” • ${T(c.archetype)}`, HAND, 7.5, "mm", RED, 176);
-  t(452, 43, "0", HAND, 8.5);
-  t(452, 61, "100", HAND, 8.5);
+  const lvl = c.level || 1;
+  t(452, 43, (c.xp || 0).toLocaleString(LANG), HAND, 8.5, "lm", INK, 52);
+  t(452, 61, (c.xp_next || 100).toLocaleString(LANG), HAND, 8.5, "lm", INK, 52);
   t(452, 84, `${T(c.origin)} • ${T(c.pack)}`, HAND, 8, "lm", INK, 150);
-  t(583, 66, "1", HANDB, 22, "mm");
+  t(583, 66, lvl, HANDB, lvl >= 10 ? 19 : 22, "mm");
 
   G.SPECIAL.forEach(a => t(SPECIAL_POS[a][0], SPECIAL_POS[a][1], c.special[a], HANDB, 24, "mm"));
   t(596, 229, c.luck_points, HANDB, 13, "mm");
@@ -193,7 +194,14 @@ async function renderCharacter(c) {
   t(862, 795, c.carry_max, HANDB, 10, "mm");
 
   const rows = traitRows(c).map(([n, e]) => [n, "-", e]);
-  c.perks.forEach(([p, r]) => rows.push([T(p), r, T(G.PERKS[p][3])]));
+  // a high-level character can have more perks than the sheet has rows: the last row lists the rest
+  const room = PERK_ROWS.length - rows.length - 1;
+  const perkRows = c.perks.map(([p, r]) => [T(p), r, perkText(p)]);
+  if (perkRows.length > room) {
+    const rest = perkRows.splice(room - 1);
+    perkRows.push([T("More perks"), "-", rest.map(([n, r]) => (r > 1 ? T("{perk} (rank {r})", { perk: n, r }) : n)).join(", ")]);
+  }
+  rows.push(...perkRows);
   rows.push([T("Quirk"), "-", c.gimmick_short]);
   rows.slice(0, PERK_ROWS.length).forEach(([nm, rank, eff], i) => {
     const y = PERK_ROWS[i];
@@ -211,6 +219,11 @@ async function renderCharacter(c) {
   t(W / S - 36, y0 + 11, T("Archetype: {a}   |   Origin: {o}   |   Pack: {p}", { a: T(c.archetype), o: T(c.origin), p: T(c.pack) }), UI, 8, "rm", "#e6e6e6");
   d.wrap(36, y0 + 30, 600, 115, c.gimmick_long, HAND, 9, INK, 1.35);
   const notes = [T("Tag skills: {list}.", { list: list(c.tags) }), T("Skill points spent: {n} (9 + INT).", { n: c.skill_points })];
+  if (lvl > 1) {
+    notes.push(T("Levels 2 to {l}: +{n} HP, +{n} skill ranks and one perk (or perk rank) per level.", { l: lvl, n: lvl - 1 }));
+    const up = G.SPECIAL.filter(a => c.special[a] > c.start_special[a]).map(a => `${T(a)} +${c.special[a] - c.start_special[a]}`);
+    if (up.length) notes.push(T("Intense Training: {list}.", { list: up.join(", ") }));
+  }
   if (c.extra_tags.length) notes.push(T("Origin/trait bonus tag(s): {list}.", { list: list(c.extra_tags) }));
   notes.push(...c.notes);
   if (c.race === "robot") notes.push(T("Robot hit locations are relabelled on the sheet. Carry weight is fixed by the chassis."));

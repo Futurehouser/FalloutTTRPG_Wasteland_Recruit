@@ -114,10 +114,13 @@ window.handleBack = () => {
 // ------------------------------------------------------------------ 1. random character
 let cgChar = null, cgUrl = null;
 $("cg-share").style.display = Platform.isAndroid() ? "" : "none";
+for (let i = 1; i <= MAX_GEN_LEVEL; i++) $("cg-level").insertAdjacentHTML("beforeend", `<option>${i}</option>`);
+Platform.load("cg_level").then(v => { if (v && +v >= 1 && +v <= MAX_GEN_LEVEL) $("cg-level").value = String(+v); });
+$("cg-level").onchange = () => Platform.save("cg_level", $("cg-level").value);
 $("cg-gen").onclick = async () => {
   $("cg-gen").disabled = true;
   try {
-    cgChar = generate();
+    cgChar = generate(+$("cg-level").value || 1);
     const cv = await renderCharacter(cgChar);
     cgUrl = cv.toDataURL("image/png");
     const view = $("cg-view");
@@ -125,7 +128,9 @@ $("cg-gen").onclick = async () => {
     const img = new Image(); img.src = cgUrl; img.alt = T("Filled character sheet");
     img.onclick = () => view.classList.toggle("zoom");
     view.appendChild(img);
-    $("cg-info").innerHTML = `<b>${esc(cgChar.name)}</b> &mdash; ${esc(T(cgChar.origin))} (${esc(T(cgChar.pack))}), ${esc(T(cgChar.archetype))}<br><span class="q">${esc(cgChar.gimmick_short)}</span>`;
+    const lv = cgChar.level > 1 ? ` &middot; ${T("Level {l}", { l: cgChar.level })} &middot; ${T("{hp} HP", { hp: cgChar.hp })}` : "";
+    const pk = cgChar.level > 1 ? `<br><span class="muted">${T("Perks: {perks}.", { perks: cgChar.perks.map(([p, r]) => esc(r > 1 ? T("{perk} (rank {r})", { perk: T(p), r }) : T(p))).join(", ") })}</span>` : "";
+    $("cg-info").innerHTML = `<b>${esc(cgChar.name)}</b> &mdash; ${esc(T(cgChar.origin))} (${esc(T(cgChar.pack))}), ${esc(T(cgChar.archetype))}${lv}<br><span class="q">${esc(cgChar.gimmick_short)}</span>${pk}`;
     $("cg-save").disabled = $("cg-share").disabled = $("cg-keep").disabled = false;
   } catch (e) {
     $("cg-info").textContent = T("Something went wrong: {e}", { e });
@@ -140,8 +145,9 @@ $("cg-keep").onclick = async () => {
   const c = cgChar;
   const perks = c.perks.map(([p, r]) => T("{perk} (rank {r})", { perk: T(p), r })).join(", ");
   await addToRoster({
-    name: c.name, origin: T(c.origin), race: c.race, level: 1, special: Object.assign({}, c.special),
+    name: c.name, origin: T(c.origin), race: c.race, level: c.level || 1, xp: c.xp || 0, special: Object.assign({}, c.special),
     maxHp: c.hp, carryWeight: c.carry_max, caps: c.caps || 0,
+    perkCards: c.perks.map(([p, r]) => { const t = ttOf(p); return t ? perkCardFrom(t, Math.min(r, t.max)) : null; }).filter(Boolean),
     skills: Object.assign({}, c.skills), tags: c.tags.slice(), photo: null,
     weapons: [...new Set(c.weapons)].filter(n => WEAPONS_FOR_COMBAT[n]).map(n => ({ name: n, ammo: startAmmo(n, c.ammo), mods: [] })),
     apparel: (c.worn || []).filter(n => TABLES.apparel.some(a => a.n === n)).map(n => ({ name: n, mods: [] })),

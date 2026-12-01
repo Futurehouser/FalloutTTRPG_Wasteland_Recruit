@@ -3633,3 +3633,14 @@ Object.assign(ES, {
   "You have version {v}. Reload the app now to start using the new one?": "Tienes la versión {v}. ¿Recargar la app ahora para usar la nueva?",
   "Loading the new version…": "Cargando la versión nueva…",
 });
+// v4.42.0: random characters of any level
+Object.assign(ES, {
+  "Character level": "Nivel del personaje",
+  "One tap rolls a full character of the level you choose and fills in the character sheet. Tap the sheet to zoom.": "Con un toque se crea un personaje completo del nivel que elijas y se rellena la hoja de personaje. Toca la hoja para ampliarla.",
+  "Level {l}": "Nivel {l}",
+  "{hp} HP": "{hp} PV",
+  "Perks: {perks}.": "Ventajas: {perks}.",
+  "More perks": "Más ventajas",
+  "Levels 2 to {l}: +{n} HP, +{n} skill ranks and one perk (or perk rank) per level.": "Niveles 2 a {l}: +{n} PV, +{n} rangos de habilidad y una ventaja (o rango de ventaja) por nivel.",
+  "Intense Training: {list}.": "Entrenamiento intensivo: {list}.",
+});

@@ -1,5 +1,9 @@
-// Builds a random level-1 character following the Core Rulebook's six creation steps.
-// JavaScript port of generator.py from the desktop version.
+// Builds a random character following the Core Rulebook's six creation steps, then (for a target level above 1)
+// levels it up the rulebook's way: every level gives +1 maximum HP, +1 rank in one skill (6 at most) and one perk,
+// a new one or the next rank of one already taken, as long as the character meets its S.P.E.C.I.A.L. and level
+// requirements (rank 1 at the perk's level, each further rank that many levels later). Perks are picked to suit
+// the character: the archetype's favourites, perks for their tag and best skills, and perks their best
+// attributes qualify for. JavaScript port of generator.py from the desktop version.
 
 const LOCS = ["head", "larm", "rarm", "torso", "lleg", "rleg"];
 const CD_FACES = [1, 2, 0, 0, 1, 1]; // combat die: 1, 2, blank, blank, 1+Effect, 1+Effect
@@ -21,9 +25,13 @@ function wpick(opts, weights) {
 function rollCd(n) { let s = 0; for (let i = 0; i < n; i++) s += choice(CD_FACES); return s; }
 const num = w => (typeof w === "number" ? w : 0);
 
-function generate() {
+const xpAt = l => 50 * l * (l - 1); // XP needed to reach a level (the rulebook's table)
+const MAX_GEN_LEVEL = 50;
+
+function generate(level = 1) {
+  level = Math.max(1, Math.min(MAX_GEN_LEVEL, parseInt(level, 10) || 1));
   const c = { notes: [], gear: [], ammo: {}, weapons: [], worn: [], plating: null, arms: [], caps: 0,
-              perks: [], extra_tags: [], survivor_traits: [], bonus_perk: false, no_pincer: false };
+              perks: [], extra_tags: [], survivor_traits: [], bonus_perk: false, no_pincer: false, level: 1, level_log: [] };
   c.origin = choice(Object.keys(G.ORIGINS));
   const o = G.ORIGINS[c.origin];
   c.race = o.race;
@@ -41,7 +49,7 @@ function generate() {
   }
 
   // ---- Step 2: S.P.E.C.I.A.L.
-  c.special = {}; const cap = {};
+  c.special = {}; const cap = {}; c.cap = cap;
   G.SPECIAL.forEach(a => { c.special[a] = 5; cap[a] = 10; });
   if (c.race === "mutant") {
     c.special.STR += 2; c.special.END += 2;
@@ -116,6 +124,13 @@ function generate() {
     const p = choosePerk(c, fav);
     if (p) c.perks.push([p, 1]);
   }
+  c.start_special = Object.assign({}, c.special);
+  c.start_skills = Object.assign({}, c.skills);
+
+  // ---- levels 2 and up
+  c.skw = skw; c.aw = weights;
+  for (let l = 2; l <= level; l++) levelUp(c, l, fav);
+  c.xp = xpAt(c.level); c.xp_next = xpAt(c.level + 1);
 
   equip(c);   // Step 6 before 5, armor feeds the DR values
   derive(c);  // Step 5
@@ -124,19 +139,118 @@ function generate() {
   return c;
 }
 
-function perkOk(c, name) {
-  const [, req, flags] = G.PERKS[name];
+// ---------------------------------------------------------------- perks
+// G.PERKS holds the perks a level-1 character can start with (with short sheet texts); the rulebook list
+// (TT_PERKS, ttrpg_perks.js) has every perk with its ranks and the level each rank needs.
+const PERK_ALIAS = { "Adrenaline Rush": "Adrenalin Rush", "Black Widow": "Black Widow / Lady Killer", "Lady Killer": "Black Widow / Lady Killer" };
+function ttOf(name) {
+  if (typeof TT_PERKS === "undefined") return null;
+  const n = PERK_ALIAS[name] || name;
+  return TT_PERKS.find(p => p.n === n) || TT_PERKS.find(p => p.f76.includes(name)) || null;
+}
+// rulebook perks that no level-1 perk stands for (they all need level 2 or more)
+let LEVEL_ONLY = null;
+function levelOnlyPerks() {
+  if (LEVEL_ONLY) return LEVEL_ONLY;
+  const covered = new Set(Object.keys(G.PERKS).map(n => (ttOf(n) || {}).n));
+  return (LEVEL_ONLY = typeof TT_PERKS === "undefined" ? [] : TT_PERKS.filter(p => !covered.has(p.n)).map(p => p.n));
+}
+const perkMax = name => (G.PERKS[name] ? G.PERKS[name][0] : (ttOf(name) || { max: 1 }).max);
+// the level a rank of a perk needs
+function perkLevel(name, rank) { const t = ttOf(name); return t ? t.lvl + (rank - 1) * t.inc : 1; }
+// the sheet's short text for a perk
+function perkText(name) {
+  if (G.PERKS[name]) return T(G.PERKS[name][3]);
+  const t = ttOf(name);
+  return t ? T(t.desc[0]) : "";
+}
+const rankOf = (c, name) => { const p = c.perks.find(x => x[0] === name); return p ? p[1] : 0; };
+
+// can the character take this rank of the perk now?
+function perkOk(c, name, rank = 1) {
+  const t = ttOf(name);
+  const req = G.PERKS[name] ? G.PERKS[name][1] : t ? t.req : {}, flags = G.PERKS[name] ? G.PERKS[name][2] : {};
   for (const a in req) if (c.special[a] < req[a]) return false;
   if (flags.gender && flags.gender !== c.gender) return false;
   if (flags.robot_no && c.race === "robot") return false;
   if (flags.pain_train && c.race !== "mutant") return false;
+  if (t && (t.not || []).includes(c.race)) return false;
+  if (rank > perkMax(name) || perkLevel(name, rank) > c.level) return false;
   const taken = c.perks.map(p => p[0]);
-  if (taken.includes(name) || (flags.excl && taken.includes(flags.excl))) return false;
+  if (rank === 1 && (taken.includes(name) || (flags.excl && taken.includes(flags.excl)))) return false;
+  if (name === "Tag!" && G.SKILL_NAMES.every(s => c.tags.includes(s) || !(c.skw || {})[s])) return false;
   return true;
 }
 function choosePerk(c, fav) {
   const opts = Object.keys(G.PERKS).filter(p => perkOk(c, p));
   return opts.length ? wpick(opts, opts.map(p => (fav.includes(p) ? 12 : 1))) : null;
+}
+
+// how well a perk suits the character: the archetype's favourites, perks for the skills they use most, and
+// perks whose requirements are among their best attributes
+const PERK_SKILL = {
+  Commando: ["Small Guns"], Gunslinger: ["Small Guns"], Rifleman: ["Small Guns"], "Laser Commander": ["Energy Weapons"],
+  Pyromaniac: ["Big Guns", "Explosives"], "Gun Nut": ["Repair", "Small Guns"], Blacksmith: ["Repair", "Melee Weapons"],
+  "Science!": ["Science", "Energy Weapons"], "Robotics Expert": ["Science", "Repair"], "Nerd Rage!": ["Science"],
+  Barbarian: ["Melee Weapons", "Unarmed"], "Terrifying Presence": ["Speech"], Scrapper: ["Repair"], "Fortune Finder": ["Barter"],
+};
+function perkWeight(c, name, fav) {
+  const t = ttOf(name);
+  let w = 1;
+  if (fav.includes(name) || (t && fav.some(f => (ttOf(f) || {}).n === t.n))) w *= 12;
+  const skills = PERK_SKILL[name] || [];
+  if (skills.some(s => c.tags.includes(s))) w *= 6;
+  else if (skills.some(s => c.skills[s] >= 3)) w *= 3;
+  const best = G.SPECIAL.slice().sort((a, b) => c.special[b] - c.special[a]).slice(0, 3);
+  const req = Object.keys(G.PERKS[name] ? G.PERKS[name][1] : t ? t.req : {});
+  if (req.length && req.every(a => best.includes(a))) w *= 3;
+  if (["Intense Training", "Skilled", "Life Giver", "Tag!", "Toughness"].includes(name)) w *= 3; // good for anyone
+  return w;
+}
+
+// one level up: +1 HP (in derive), +1 skill rank, one perk (new, or the next rank of one taken)
+function levelUp(c, l, fav) {
+  c.level = l;
+  const log = { level: l };
+  const s = raiseSkill(c, 1);
+  if (s) log.skill = s;
+  const opts = [];
+  Object.keys(G.PERKS).concat(levelOnlyPerks()).forEach(name => {
+    const r = rankOf(c, name) + 1;
+    if (perkOk(c, name, r)) opts.push([name, r, perkWeight(c, name, fav) * (r > 1 ? 1.5 : 1)]);
+  });
+  if (opts.length) {
+    const [name, r] = wpick(opts, opts.map(o => o[2]));
+    const have = c.perks.find(x => x[0] === name);
+    if (have) have[1] = r; else c.perks.push([name, 1]);
+    log.perk = [name, r];
+    perkEffect(c, name, log);
+  }
+  c.level_log.push(log);
+}
+// +1 rank in a skill the character would use (weighted like at creation), never above 6
+function raiseSkill(c, n, not = []) {
+  const opts = G.SKILL_NAMES.filter(s => c.skills[s] + n <= 6 && c.skw[s] > 0 && !not.includes(s));
+  if (!opts.length) return null;
+  const s = wpick(opts, opts.map(x => c.skw[x] * (c.tags.includes(x) ? 3 : 1) * (c.skills[x] >= 1 ? 1.5 : 1)));
+  c.skills[s] += n;
+  return s;
+}
+// perks that change the numbers when taken (the rest only matter at the table; derive() adds the DR, HP and carry ones)
+function perkEffect(c, name, log) {
+  if (name === "Intense Training") {
+    const opts = G.SPECIAL.filter(a => c.special[a] < Math.min(10, c.cap[a]));
+    if (opts.length) { const a = wpick(opts, opts.map(x => c.aw[x] ** 2)); c.special[a]++; log.special = a; }
+  } else if (name === "Skilled") {
+    const a = raiseSkill(c, 1), b = raiseSkill(c, 1, a ? [a] : []);
+    log.skilled = [a, b].filter(Boolean);
+  } else if (name === "Tag!") {
+    const opts = G.SKILL_NAMES.filter(s => !c.tags.includes(s) && c.skw[s] > 0);
+    if (opts.length) {
+      const s = wpick(opts, opts.map(x => c.skw[x] ** 2 * (c.skills[x] + 1)));
+      c.tags.push(s); c.extra_tags.push(s); c.skills[s] = Math.min(6, c.skills[s] + 2); log.tag = s;
+    }
+  }
 }
 
 const addGear = (c, item, wt = "-") => c.gear.push([item, wt]);
@@ -289,10 +403,11 @@ function derive(c) {
   if (c.race === "robot") c.carry_max = 150 + G.ROBOT_PLATING[c.plating].carry;
   else if (c.survivor_traits.includes("Small Frame")) c.carry_max = 150 + 5 * s.STR;
   else c.carry_max = 150 + 10 * s.STR;
-  if (perkNames.includes("Strong Back") && c.race !== "robot") c.carry_max += 25;
+  if (perkNames.includes("Strong Back") && c.race !== "robot") c.carry_max += 25 * rankOf(c, "Strong Back");
   c.defense = s.AGI >= 9 ? 2 : 1;
   c.initiative = s.PER + s.AGI;
-  c.hp = s.END + s.LCK;
+  // level 1: END + LCK; +1 per level after that; Life Giver adds END per rank
+  c.hp = s.END + s.LCK + (c.level - 1) + rankOf(c, "Life Giver") * s.END;
   c.melee_bonus = s.STR <= 6 ? 0 : s.STR <= 8 ? 1 : s.STR <= 10 ? 2 : 3;
   if (c.survivor_traits.includes("Heavy Handed")) c.melee_bonus++;
   c.luck_points = s.LCK - (c.survivor_traits.includes("Gifted") ? 1 : 0);
@@ -307,7 +422,11 @@ function derive(c) {
     a.locs.forEach(l => { c.dr[l].p += a.p; c.dr[l].e += a.e; c.dr[l].r += a.r; });
   });
   const bonus = { Toughness: "p", Refractor: "e", "Rad Resistance": "r" };
-  perkNames.forEach(p => { if (bonus[p]) LOCS.forEach(l => c.dr[l][bonus[p]]++); });
+  c.perks.forEach(([p, r]) => { if (bonus[p]) LOCS.forEach(l => (c.dr[l][bonus[p]] += r)); });
+  if (perkNames.includes("Barbarian") && !c.worn.some(w => /Power Armor/.test(w))) {
+    const b = s.STR >= 11 ? 3 : s.STR >= 9 ? 2 : s.STR >= 7 ? 1 : 0;
+    LOCS.forEach(l => (c.dr[l].p += b));
+  }
   c.rad_immune = ["ghoul", "mutant", "robot"].includes(c.race);
   c.poison_immune = ["mutant", "robot"].includes(c.race);
   c.poison_dr = perkNames.includes("Snakeater") ? 2 : 0;
