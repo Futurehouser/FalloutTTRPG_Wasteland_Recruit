@@ -796,6 +796,12 @@ body.walkers-on .page.active { padding-bottom: 140px; }
 .tu-ctable { display: grid; gap: 4px; margin: 10px 0; font-size: 14px; }
 .tu-crow { display: grid; grid-template-columns: minmax(110px, 1fr) 2fr; gap: 10px; padding: 7px 10px; border-radius: 8px; background: var(--panel2); line-height: 1.4; }
 .tu-chead { background: none; color: var(--muted); font-size: 12px; text-transform: uppercase; padding-bottom: 0; }
+.tu-act[data-wx] p b { margin-right: 0; font-size: inherit; color: var(--ink); }
+#tu-wx-out li b { color: var(--amber); }
+.tu-wx-ex { display: block; margin-top: 5px; color: var(--muted, #9fb3a6); font-size: 12px; line-height: 1.3; }
+.tu-wx-chip { display: inline-block; margin: 2px 4px 2px 0; padding: 2px 8px; border-radius: 20px; border: 1px solid var(--line); background: var(--panel2); font-size: 13px; }
+#tu-wx-w, #tu-wx-q { width: 100%; }
+#page-tutorials [data-wx][hidden], #page-tutorials .tu-wx-sec[hidden] { display: none; }
 .tu-cbuild { margin-top: 10px; padding: 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--panel2); }
 .tu-csp { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; margin: 10px 0 4px; }
 .tu-ca { display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 0; }

@@ -1,6 +1,6 @@
 // Tutorials: illustrated guides to the rulebook, one screen each. The wording is this app's own summary
 // of the Fallout 2d20 rules (level table, Healing, Damage and Injury, Rounds and Turns, Zones and Distances,
-// combat dice and damage effects, and how to create a character).
+// combat dice and damage effects, weapon effects and qualities, and how to create a character).
 const Tutorials = (() => {
   const MAX_LEVEL = 50;
   const xpTotal = l => 50 * l * (l - 1); // 0, 100, 300, 600, 1000...
@@ -473,6 +473,201 @@ const Tutorials = (() => {
     reset();
   }
 
+  // ---------------- 9. weapon damage effects and qualities (core rulebook, plus the ones from the supplements)
+  // keys match the weapon data (TABLES.weapons fx / q). how: "each" = once per Effect rolled, "any" = needs one Effect or more.
+  const WX_NAME = {
+    burst: "Burst", breaking: "Breaking", persistent: "Persistent", piercing_x: "Piercing", radioactive: "Radioactive", spread: "Spread",
+    stun: "Stun", vicious: "Vicious", arc: "Arc", freeze: "Freeze", tranquilize_x: "Tranquilize",
+    accurate: "Accurate", blast: "Blast", close_quarters: "Close Quarters", concealed: "Concealed", debilitating: "Debilitating",
+    gatling: "Gatling", inaccurate: "Inaccurate", mine: "Mine", night_vision: "Night Vision", parry: "Parry", recon: "Recon",
+    reliable: "Reliable", suppressed: "Suppressed", thrown: "Thrown", two_handed: "Two-Handed", unreliable: "Unreliable",
+    ammo_hungry_x: "Ammo Hungry", aquatic: "Aquatic", bombard: "Bombard", delay_x: "Delay", fuel_x: "Fuel", limited: "Limited",
+    placed: "Placed", recoil_x: "Recoil", slow_load: "Slow Load", surge: "Surge", unstable_radiation: "Unstable Radiation", wrangle: "Wrangle",
+  };
+  const WX_EFFECTS = [
+    ["vicious", "each", "&#128165;", "<b>+1 damage</b> for each Effect rolled.", "<b>+1 de daño</b> por cada Efecto obtenido."],
+    ["piercing_x", "each", "&#128481;", "Ignore <b>X points of the target's damage resistance</b> for each Effect, where X is the number after the name. Piercing 1 with 2 Effects ignores 2 DR; Piercing 2 with 2 Effects ignores 4.",
+      "Ignora <b>X puntos de la resistencia al daño</b> del objetivo por cada Efecto, donde X es el número que va detrás del nombre. Perforante 1 con 2 Efectos ignora 2 RD; Perforante 2 con 2 Efectos ignora 4."],
+    ["burst", "each", "&#128299;", "Each Effect <b>hits one more target</b> within Close range of the first one. Every extra target spends <b>1 more round</b> of ammo; with no ammo left, no extra target.",
+      "Cada Efecto <b>alcanza a un objetivo más</b> que esté a alcance Corto del primero. Cada objetivo extra gasta <b>1 bala más</b>; si no quedan balas, no hay objetivo extra."],
+    ["spread", "each", "&#127744;", "Each Effect is <b>one more hit on the same target</b>, for <b>half the damage rolled</b> (round down), on a random location, even if you aimed at a specific one.",
+      "Cada Efecto es <b>un impacto más contra el mismo objetivo</b>, con <b>la mitad del daño obtenido</b> (redondeando hacia abajo), en una zona del cuerpo al azar, aunque hayas apuntado a una concreta."],
+    ["radioactive", "each", "&#9762;", "For each Effect the target also takes <b>1 Radiation damage</b>. Add it up and apply it after the normal damage.",
+      "Por cada Efecto el objetivo sufre además <b>1 de daño por Radiación</b>. Súmalo y aplícalo después del daño normal."],
+    ["breaking", "each", "&#129521;", "For each Effect, the target's <b>cover loses 1 CD for good</b>. If the target isn't in cover, the <b>location hit loses 1 DR</b> of the weapon's damage type (a physical weapon only lowers physical DR).",
+      "Por cada Efecto, la <b>cobertura del objetivo pierde 1 DC para siempre</b>. Si el objetivo no está a cubierto, la <b>zona golpeada pierde 1 RD</b> del tipo de daño del arma (un arma física solo baja la RD física)."],
+    ["persistent", "any", "&#128293;", "With at least one Effect, the target <b>takes the weapon's damage again at the end of each of their turns</b>, for as many rounds as Effects rolled. They can spend a major action on a test to stop it early: difficulty = Effects rolled, the GM picks the attribute + skill. <i>Persistent (Poison)</i> means that repeated damage is Poison.",
+      "Con al menos un Efecto, el objetivo <b>vuelve a sufrir el daño del arma al final de cada uno de sus turnos</b>, durante tantas rondas como Efectos obtenidos. Puede gastar una acción mayor en una prueba para pararlo antes: dificultad = Efectos obtenidos, el DJ elige atributo + habilidad. <i>Persistente (Veneno)</i> significa que ese daño repetido es de Veneno."],
+    ["stun", "any", "&#128171;", "With at least one Effect, the target <b>can't take their normal actions on their next turn</b> (the free minor and major action). They can still spend AP to buy extra actions.",
+      "Con al menos un Efecto, el objetivo <b>no puede hacer sus acciones normales en su siguiente turno</b> (la acción menor y la mayor gratuitas). Aun así puede gastar PA para comprar acciones extra."],
+  ];
+  const WX_QUALITIES = [
+    ["accurate", "&#127919;", "If you take the <b>Aim</b> minor action first, you can spend <b>up to 3 AP for +1 CD each</b> on that attack. If you do, you can't also spend ammo for extra damage.",
+      "Si antes haces la acción menor <b>Apuntar</b>, puedes gastar <b>hasta 3 PA para +1 DC cada uno</b> en ese ataque. Si lo haces, no puedes gastar además munición para más daño."],
+    ["inaccurate", "&#128584;", "<b>Aiming gives you nothing</b> with this weapon.", "<b>Apuntar no te da ninguna ventaja</b> con esta arma."],
+    ["blast", "&#128163;", "You don't target an enemy but <b>a zone you can see</b>. The test has a basic difficulty of <b>2</b> (plus range). On a success, <b>everyone and everything in that zone</b> takes the damage. On a failure, it still lands: roll only <b>half the CD</b> against the zone and ignore the damage effects.",
+      "No apuntas a un enemigo sino a <b>una zona que veas</b>. La prueba tiene dificultad básica <b>2</b> (más la del alcance). Si tienes éxito, <b>todo y todos en esa zona</b> sufren el daño. Si fallas, cae igualmente pero peor: tira solo <b>la mitad de los DC</b> contra la zona e ignora los efectos de daño."],
+    ["close_quarters", "&#129354;", "No difficulty increase for <b>shooting with an enemy within Reach</b> (other ranged weapons get +2).",
+      "No sube la dificultad por <b>disparar con un enemigo a tu alcance</b> (cuerpo a cuerpo); las demás armas a distancia tienen +2."],
+    ["two_handed", "&#129330;", "Needs <b>both hands</b>. Attacking with it in one hand is <b>+2 difficulty</b>.", "Necesita <b>las dos manos</b>. Atacar con ella a una mano es <b>+2 a la dificultad</b>."],
+    ["reliable", "&#9989;", "In each combat, <b>ignore the first complication</b> you roll when using it.", "En cada combate, <b>ignora la primera complicación</b> que saques al usarla."],
+    ["unreliable", "&#9888;", "Complication range <b>+1</b>: attacks with it get a complication on a <b>19 or 20</b>, not only on a 20.", "Rango de complicación <b>+1</b>: sus ataques tienen complicación con un <b>19 o un 20</b>, no solo con un 20."],
+    ["gatling", "&#9881;", "Fires in <b>bursts of 10</b>: whenever it would spend 1 round, it spends 10. Each 10-round burst spent for extra damage adds <b>+2 CD</b> instead of +1, up to as many bursts as its fire rate.",
+      "Dispara en <b>ráfagas de 10</b>: cada vez que gastaría 1 bala, gasta 10. Cada ráfaga de 10 gastada para más daño suma <b>+2 DC</b> en vez de +1, hasta tantas ráfagas como su cadencia."],
+    ["thrown", "&#129347;", "It can be <b>thrown</b> as a ranged attack: <i>Thrown (C)</i> has an ideal range of Close, <i>Thrown (M)</i> of Medium. You attack with <b>AGI + Throwing</b>, or the skill that kind of weapon uses.",
+      "Se puede <b>lanzar</b> como ataque a distancia: <i>Arrojadiza (C)</i> tiene alcance ideal Corto, <i>Arrojadiza (M)</i> Medio. Atacas con <b>AGI + Lanzar</b>, o la habilidad que use ese tipo de arma."],
+    ["mine", "&#9881;", "Placed on a surface and armed, it becomes a trap: it <b>goes off on anyone who comes within Reach</b> of it (and on everyone around, if it also has Blast).",
+      "Colocada en una superficie y armada, se convierte en una trampa: <b>estalla sobre quien se acerque a su alcance</b> (cuerpo a cuerpo), y sobre todos los de alrededor si además es Explosiva."],
+    ["parry", "&#128737;", "When someone attacks you in melee, you can spend <b>1 AP for +1 Defense</b> against that attack.", "Cuando alguien te ataca cuerpo a cuerpo, puedes gastar <b>1 PA para +1 a la Defensa</b> contra ese ataque."],
+    ["concealed", "&#129323;", "Easy to hide. Enemies <b>don't see it</b> unless you're holding it, or they search you properly and pass <b>PER + Survival, difficulty 2</b>.",
+      "Fácil de esconder. Los enemigos <b>no la ven</b> salvo que la empuñes, o que te registren bien y superen <b>PER + Supervivencia, dificultad 2</b>."],
+    ["suppressed", "&#129296;", "If enemies don't know you're there, they <b>don't notice the attack</b> unless they're the target or pass <b>PER + Survival, difficulty 2</b>.",
+      "Si los enemigos no saben que estás ahí, <b>no notan el ataque</b> salvo que sean el objetivo o superen <b>PER + Supervivencia, dificultad 2</b>."],
+    ["debilitating", "&#129656;", "Tests to <b>treat the injuries</b> it causes are <b>+1 difficulty</b>.", "Las pruebas para <b>tratar las heridas</b> que causa tienen <b>+1 a la dificultad</b>."],
+    ["night_vision", "&#127769;", "When you <b>Aim</b> with it, <b>darkness doesn't raise</b> the attack's difficulty.", "Cuando <b>Apuntas</b> con ella, <b>la oscuridad no sube</b> la dificultad del ataque."],
+    ["recon", "&#128269;", "When you <b>Aim</b>, you can mark the target. The <b>next ally</b> who attacks it can <b>reroll one d20</b>.", "Cuando <b>Apuntas</b>, puedes marcar al objetivo. El <b>siguiente aliado</b> que lo ataque puede <b>repetir un d20</b>."],
+  ];
+  // from supplements: no weapon in this app's tables has them, but they turn up in other books
+  const WX_EXTRA = [
+    ["arc", "Each Effect hits one more target within Close range of the first, for <b>half the damage rolled</b> (round up). Unlike Burst, it costs no extra ammo.",
+      "Cada Efecto alcanza a otro objetivo a alcance Corto del primero, con <b>la mitad del daño obtenido</b> (redondeando hacia arriba). A diferencia de Ráfaga, no gasta munición extra."],
+    ["freeze", "If the Effects rolled are <b>at least half the target's END</b> (half its BODY for creatures), it is frozen and can't act on its next turn.",
+      "Si los Efectos obtenidos son <b>al menos la mitad de la RES</b> del objetivo (la mitad de su CUERPO si es criatura), queda congelado y no puede actuar en su siguiente turno."],
+    ["tranquilize_x", "Causes no injuries. When a hit would cause one, the target tests END + Survival (BODY + Other for creatures), <b>difficulty X</b>: on a failure they <b>fall unconscious for 1 hour</b>. If the same hit drops them to 0 HP they fail automatically. Poison-immune targets and anyone in full power armor are immune.",
+      "No causa heridas. Cuando un impacto causaría una, el objetivo hace RES + Supervivencia (CUERPO + Otras si es criatura), <b>dificultad X</b>: si falla, <b>queda inconsciente 1 hora</b>. Si ese mismo impacto lo deja a 0 PV, falla automáticamente. Son inmunes los inmunes al veneno y quien lleve servoarmadura completa."],
+    ["ammo_hungry_x", "Spends <b>X rounds per shot</b> instead of 1, also for extra damage (X rounds per +1 CD, up to the fire rate) and for anything else that spends ammo, like Burst.",
+      "Gasta <b>X balas por disparo</b> en vez de 1, también para más daño (X balas por +1 DC, hasta la cadencia) y para cualquier otra cosa que gaste munición, como Ráfaga."],
+    ["recoil_x", "If your <b>STR is under X</b>, attacks with it are +1 difficulty. Ignore this if you hold it in both hands, or brace a two-handed weapon on something solid or a bipod.",
+      "Si tu <b>FUE es menor que X</b>, sus ataques tienen +1 a la dificultad. Ignóralo si la empuñas a dos manos, o si apoyas un arma a dos manos en algo sólido o un bípode."],
+    ["slow_load", "After each shot you must spend a <b>minor action to reload</b> before firing again.", "Tras cada disparo tienes que gastar una <b>acción menor en recargar</b> antes de volver a disparar."],
+    ["surge", "Gains <b>Vicious</b> against robots, enemies in power armor and other machines (turrets...).", "Gana <b>Despiadado</b> contra robots, enemigos con servoarmadura y otras máquinas (torretas...)."],
+    ["bombard", "Works like Blast, and you can spend <b>2 rounds per extra zone</b> to hit zones next to the first one, up to the fire rate.",
+      "Funciona como Explosiva, y puedes gastar <b>2 balas por zona extra</b> para alcanzar zonas junto a la primera, hasta la cadencia."],
+    ["delay_x", "Goes off later: <b>Delay 1</b> at the start of the next round, Delay 2 the round after that, and so on.", "Estalla más tarde: <b>Retardo 1</b> al empezar la ronda siguiente, Retardo 2 la ronda después, y así."],
+    ["placed", "Set in place with <b>PER + Explosives, difficulty 1</b> (2 if you've been attacked since your last turn). On a failure it won't go off; with a complication it may go off when it shouldn't.",
+      "Se coloca con <b>PER + Explosivos, dificultad 1</b> (2 si te han atacado desde tu último turno). Si fallas no estallará; con una complicación puede estallar cuando no debe."],
+    ["fuel_x", "Loaded with the fuel named, as many units as its base damage. On a complication it runs dry and needs a minor action to reload.",
+      "Se carga con el combustible indicado, tantas unidades como su daño base. Con una complicación se queda sin combustible y necesita una acción menor para recargar."],
+    ["unstable_radiation", "Each complication you roll attacking with it deals you <b>2 CD Radiation damage</b>.", "Cada complicación que saques atacando con ella te hace <b>2 DC de daño por Radiación</b>."],
+    ["wrangle", "On a hit you can spend <b>2 AP to drag the target</b> up to one zone. Later turns: opposed STR or AGI + Athletics to pull or break free.",
+      "Si impactas puedes gastar <b>2 PA para arrastrar al objetivo</b> hasta una zona. En turnos siguientes: FUE o AGI + Atletismo enfrentada para tirar o soltarse."],
+    ["limited", "Can only attack at its <b>ideal range</b>.", "Solo puede atacar a su <b>alcance ideal</b>."],
+    ["aquatic", "No penalties for attacking <b>underwater</b>.", "Sin penalizaciones por atacar <b>bajo el agua</b>."],
+  ];
+  const wxName = (k, x) => T(WX_NAME[k] || k) + (x ? " " + x : "");
+  const wxFold = s => String(s).normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/<[^>]+>/g, "").toLowerCase();
+  // up to four weapons from the tables that have it, or the mods that give it
+  function wxExamples(k) {
+    if (typeof TABLES === "undefined") return "";
+    const has = l => (l || []).some(t => t[0] === k);
+    const ws = TABLES.weapons.filter(w => has(w.fx) || has(w.q)).map(w => T(w.n));
+    const ms = ws.length ? [] : (TABLES.wmods || []).filter(m => has(m.add)).map(m => T(m.n));
+    const list = ws.length ? ws : ms;
+    if (!list.length) return "";
+    const more = list.length > 4 ? ` ${B("and {n} more", "y {n} más").replace("{n}", list.length - 4)}` : "";
+    return `<small class="tu-wx-ex">${ws.length ? B("For example:", "Por ejemplo:") : B("Given by the mods:", "La dan los mods:")} ${list.slice(0, 4).join(", ")}${more}</small>`;
+  }
+  const wxRow = (icon, k, tag, en, es) => `<div class="tu-act" data-wx="${esc(wxFold(T(WX_NAME[k]) + " " + WX_NAME[k] + " " + B(en, es)))}"><span class="ic">${icon}</span><div>
+    <b>${wxName(k, k.endsWith("_x") ? "X" : "")}</b>${tag ? `<em>${tag}</em>` : ""}<p>${B(en, es)}</p>${wxExamples(k)}</div></div>`;
+  const WX_TAG = { each: () => B("Per Effect", "Por Efecto"), any: () => B("1+ Effect", "1+ Efecto") };
+
+  function weaponFxHtml() {
+    const weapons = typeof TABLES === "undefined" ? [] : TABLES.weapons.map((w, i) => [i, w]).filter(([, w]) => (w.fx && w.fx.length) || (w.q && w.q.length))
+      .sort((a, b) => T(a[1].n).localeCompare(T(b[1].n), LANG));
+    return `<div class="card"><h3>${B("Effects or qualities?", "¿Efectos o cualidades?")}</h3>
+      <div class="tu-two">
+        <div class="tu-box"><h4>&#10040; ${B("Damage effects", "Efectos de daño")}<em>${B("Only on an Effect", "Solo con Efecto")}</em></h4>
+          <p>${B("They only happen when the <b>combat dice</b> show an <b>Effect</b> (faces 5 and 6): roll the damage, count the Effects, and apply each damage effect the weapon has. Some work <b>once per Effect</b>; others just need <b>one Effect or more</b>.",
+            "Solo ocurren cuando los <b>dados de combate</b> sacan un <b>Efecto</b> (caras 5 y 6): tira el daño, cuenta los Efectos y aplica cada efecto de daño que tenga el arma. Algunos funcionan <b>una vez por Efecto</b>; otros solo necesitan <b>un Efecto o más</b>.")}</p></div>
+        <div class="tu-box"><h4>&#9881; ${B("Qualities", "Cualidades")}<em>${B("Always on", "Siempre")}</em></h4>
+          <p>${B("They're how the weapon is built: they <b>always apply</b>, roll or no roll. They change how you attack with it, what it costs or what can go wrong.",
+            "Son cómo está hecha el arma: <b>se aplican siempre</b>, sin tirar nada. Cambian cómo atacas con ella, lo que gasta o lo que puede salir mal.")}</p></div>
+      </div>
+      ${tip("&#128196;", B("On the character sheet both go in the weapons table, in the <b>Damage effects</b> and <b>Qualities</b> columns. A number after the name (Piercing 1, Thrown (M)) is its rating.",
+        "En la hoja de personaje los dos van en la tabla de armas, en las columnas <b>Efectos de daño</b> y <b>Cualidades</b>. Un número detrás del nombre (Perforante 1, Arrojadiza (M)) es su valor."))}
+    </div>
+    <div class="card"><h3>&#128299; ${B("Try it with a weapon", "Pruébalo con un arma")}</h3>
+      <label class="f" for="tu-wx-w">${B("Weapon", "Arma")}</label>
+      <select id="tu-wx-w">${weapons.map(([i, w]) => `<option value="${i}">${esc(T(w.n))}</option>`).join("")}</select>
+      <div id="tu-wx-info"></div>
+      <div class="bar"><button class="btn primary" type="button" id="tu-wx-roll">&#127922; ${B("Roll its damage", "Tira su daño")}</button></div>
+      <div id="tu-wx-out"></div>
+    </div>
+    <div class="card"><h3>&#128269; ${B("Find one", "Busca uno")}</h3>
+      <input type="search" id="tu-wx-q" placeholder="${esc(B("Name or word: piercing, ammo, aim...", "Nombre o palabra: perforante, munición, apuntar..."))}">
+      <p class="hint" id="tu-wx-none" hidden>${B("Nothing matches.", "No hay coincidencias.")}</p>
+    </div>
+    <div class="card tu-wx-sec"><h3>&#10040; ${B("Damage effects", "Efectos de daño")}</h3>
+      <p class="hint">${B("<b>Per Effect</b>: it happens once for every Effect rolled. <b>1+ Effect</b>: one Effect is enough, more don't make it stronger (except how long Persistent lasts).",
+        "<b>Por Efecto</b>: ocurre una vez por cada Efecto obtenido. <b>1+ Efecto</b>: basta con un Efecto, y más no lo hacen más fuerte (salvo lo que dura Persistente).")}</p>
+      <div class="tu-acts">${WX_EFFECTS.map(e => wxRow(e[2], e[0], WX_TAG[e[1]](), e[3], e[4])).join("")}</div>
+    </div>
+    <div class="card tu-wx-sec"><h3>&#9881; ${B("Weapon qualities", "Cualidades de arma")}</h3>
+      <div class="tu-acts">${WX_QUALITIES.map(q => wxRow(q[1], q[0], "", q[2], q[3])).join("")}</div>
+    </div>
+    <div class="card tu-wx-sec"><h3>&#128218; ${B("From the supplements", "De los suplementos")}</h3>
+      <p class="hint">${B("No weapon in the core rulebook has these, but you'll find them in later books and in weapons the GM brings in.",
+        "Ninguna arma del manual básico los tiene, pero aparecen en libros posteriores y en armas que traiga el DJ.")}</p>
+      <div class="tu-acts">${WX_EXTRA.map(x => wxRow("&#10022;", x[0], ["arc", "freeze", "tranquilize_x"].includes(x[0]) ? B("Damage effect", "Efecto de daño") : B("Quality", "Cualidad"), x[1], x[2])).join("")}</div>
+    </div>`;
+  }
+  function wxWeapon() { return TABLES.weapons[Number($("tu-wx-w").value)]; }
+  function wxInfo() {
+    const w = wxWeapon(), tr = l => (l || []).map(t => `<span class="tu-wx-chip">${esc(wxName(t[0], t[1]))}</span>`).join("") || "–";
+    $("tu-wx-info").innerHTML = `<div class="tu-gains three">
+        ${gain(w.dmg + " " + T("CD"), B("Damage", "Daño"), (w.dt || []).map(d => T(d[0].toUpperCase() + d.slice(1))).join(", "), "hp")}
+        ${gain(w.fr == null ? "–" : w.fr, B("Fire rate", "Cadencia"), w.fr == null ? B("Melee: AP for +CD", "Cuerpo a cuerpo: PA para +DC") : B("Extra shots for +CD", "Disparos extra para +DC"), "skill")}
+        ${gain(w.rng ? T({ C: "Close", M: "Medium", L: "Long", X: "Extreme" }[w.rng] || w.rng) : T("Reach"), B("Range", "Alcance"), "", "perk")}</div>
+      <p><b>${B("Damage effects", "Efectos de daño")}:</b> ${tr(w.fx)}</p><p><b>${B("Qualities", "Cualidades")}:</b> ${tr(w.q)}</p>`;
+    $("tu-wx-out").innerHTML = "";
+  }
+  function wxRoll() {
+    const w = wxWeapon(), n = Math.max(1, Math.min(30, w.dmg || 1));
+    const faces = Array.from({ length: n }, () => 1 + Math.floor(Math.random() * 6));
+    const pts = faces.reduce((s, f) => s + CD[f - 1].pts, 0), fx = faces.filter(f => CD[f - 1].fx).length;
+    const has = k => (w.fx || []).find(t => t[0] === k);
+    const lines = [];
+    let total = pts;
+    if (has("vicious") && fx) { total += fx; lines.push(B("<b>Vicious</b>: +{n} damage.", "<b>Despiadado</b>: +{n} de daño.").replace("{n}", fx)); }
+    const p = has("piercing_x");
+    if (p && fx) lines.push(B("<b>Piercing {x}</b>: ignores {n} points of the target's damage resistance.", "<b>Perforante {x}</b>: ignora {n} puntos de la resistencia al daño del objetivo.").replace("{x}", p[1] || 1).replace("{n}", fx * (Number(p[1]) || 1)));
+    if (has("burst") && fx) lines.push((fx === 1 ? B("<b>Burst</b>: up to 1 more target within Close range of the first (1 more round of ammo).", "<b>Ráfaga</b>: hasta 1 objetivo más a alcance Corto del primero (1 bala más).")
+      : B("<b>Burst</b>: up to {n} more targets within Close range of the first ({n} more rounds of ammo).", "<b>Ráfaga</b>: hasta {n} objetivos más a alcance Corto del primero ({n} balas más).")).replace(/\{n\}/g, fx));
+    if (has("spread") && fx) lines.push((fx === 1 ? B("<b>Spread</b>: 1 more hit on the target, for {d} damage, at a random location.", "<b>Dispersión</b>: 1 impacto más al objetivo, de {d} de daño, en una zona al azar.")
+      : B("<b>Spread</b>: {n} more hits on the target, {d} damage each, at random locations.", "<b>Dispersión</b>: {n} impactos más al objetivo, de {d} de daño cada uno, en zonas al azar.")).replace("{n}", fx).replace("{d}", Math.floor(total / 2)));
+    if (has("radioactive") && fx) lines.push(B("<b>Radioactive</b>: +{n} Radiation damage, after the normal damage.", "<b>Radiactivo</b>: +{n} de daño por Radiación, después del daño normal.").replace("{n}", fx));
+    if (has("breaking") && fx) lines.push(B("<b>Breaking</b>: the target's cover loses {n} CD (or the location hit loses {n} DR).", "<b>Rompedor</b>: la cobertura del objetivo pierde {n} DC (o la zona golpeada pierde {n} RD).").replace(/\{n\}/g, fx));
+    if (has("persistent") && fx) lines.push((fx === 1 ? B("<b>Persistent</b>: the target takes the damage again at the end of their next turn, unless they put it out.", "<b>Persistente</b>: el objetivo vuelve a sufrir el daño al final de su próximo turno, salvo que lo apague.")
+      : B("<b>Persistent</b>: the target takes the damage again at the end of their next {n} turns, unless they put it out.", "<b>Persistente</b>: el objetivo vuelve a sufrir el daño al final de sus próximos {n} turnos, salvo que lo apague.")).replace("{n}", fx));
+    if (has("stun") && fx) lines.push(B("<b>Stun</b>: the target loses their normal actions on their next turn.", "<b>Aturdidor</b>: el objetivo pierde sus acciones normales en su siguiente turno."));
+    const anyFx = (w.fx || []).length;
+    const note = !anyFx ? B("This weapon has no damage effects: the Effects rolled do nothing.", "Esta arma no tiene efectos de daño: los Efectos obtenidos no hacen nada.")
+      : !fx ? B("No Effects this time: its damage effects don't trigger.", "Ningún Efecto esta vez: sus efectos de daño no se activan.") : "";
+    $("tu-wx-out").innerHTML = `<div class="tu-rolled">${faces.map((f, i) => die(f, "rolling").replace("<span", `<span style="animation-delay:${i * 40}ms"`)).join("")}</div>
+      <div class="tu-gains two">${gain(total, TP(total, "point of damage", "points of damage"), total !== pts ? B("{p} rolled + Vicious", "{p} obtenidos + Despiadado").replace("{p}", pts) : TP(n, "{n} die, average {a}", "{n} dice, average {a}", { a: fmt(Math.round(n * 50 / 6) / 10) }), "hp")}
+        ${gain(fx, TP(fx, "Effect", "Effects"), B("Faces 5 and 6", "Caras 5 y 6"), "perk")}</div>
+      ${lines.length ? `<ul class="tight">${lines.map(l => `<li>${l}</li>`).join("")}</ul>` : ""}${note ? `<p class="hint">${note}</p>` : ""}
+      <p class="hint">${B("Before the roll you could add CD by spending ammo (up to the fire rate) or AP; the qualities above still apply.", "Antes de tirar podrías añadir DC gastando munición (hasta la cadencia) o PA; las cualidades de arriba se aplican igualmente.")}</p>`;
+  }
+  function weaponFxWire(root) {
+    if (typeof TABLES === "undefined") return;
+    const sel = $("tu-wx-w"), start = [...sel.options].find(o => TABLES.weapons[o.value].n === "Combat Shotgun");
+    if (start) sel.value = start.value;
+    sel.onchange = wxInfo;
+    $("tu-wx-roll").onclick = wxRoll;
+    wxInfo();
+    $("tu-wx-q").oninput = () => {
+      const q = wxFold($("tu-wx-q").value.trim());
+      let shown = 0;
+      root.querySelectorAll(".tu-wx-sec").forEach(sec => {
+        let n = 0;
+        sec.querySelectorAll("[data-wx]").forEach(r => { const ok = !q || r.dataset.wx.includes(q); r.hidden = !ok; n += ok; });
+        sec.hidden = !n; shown += n;
+      });
+      $("tu-wx-none").hidden = shown > 0;
+    };
+  }
+
   const GUIDES = [
     { id: "create", icon: "&#128221;", name: "How to create your character", blurb: "The six steps of the core rulebook, and how to fill in your sheet", html: createHtml, wire: createWire },
     { id: "level", icon: "&#11014;", name: "Leveling Up", blurb: "What you gain and how much XP you need", html: levelHtml, wire: levelWire },
@@ -482,6 +677,7 @@ const Tutorials = (() => {
     { id: "minor", icon: "&#128095;", name: "Minor Actions", blurb: "The quick things you do on your turn", html: minorHtml },
     { id: "major", icon: "&#9876;", name: "Major Actions", blurb: "The main thing you do on your turn", html: majorHtml },
     { id: "dice", icon: "&#127922;", name: "Combat Dice", blurb: "How many points each face is worth, and Effects", html: diceHtml, wire: diceWire },
+    { id: "weaponfx", icon: "&#128299;", name: "Weapon Effects and Qualities", blurb: "What every damage effect and weapon quality does", html: weaponFxHtml, wire: weaponFxWire },
   ];
 
   function list() {
