@@ -35,6 +35,7 @@ const QB = {
   h: (en, es) => ["h", [en, es]],
   p: (en, es) => ["p", [en, es]],
   say: (en, es) => ["say", [en, es]],
+  sayIf: (whenEn, whenEs, en, es) => ["say", [en, es], [whenEn, whenEs]], // read only when something happens
   gm: (en, es) => ["gm", [en, es]],
   test: (en, es) => ["test", [en, es]],
   ul: (...items) => ["ul", items],
@@ -128,7 +129,8 @@ const Quests = (() => {
     const [k, v] = b;
     if (k === "h") return `<h4 class="qs-h">${esc(tx(v))}</h4>`;
     if (k === "p") return `<p>${fmt(tx(v))}</p>`;
-    if (k === "say") return `<div class="qs-say"><small>${esc(T(L2("Read or paraphrase", "Lee o parafrasea")))}</small>${tx(v).split("\n\n").map(x => `<p>${fmt(x)}</p>`).join("")}</div>`;
+    // a third element says when to read it: ["say", text, [when en, when es]]
+    if (k === "say") return `<div class="qs-say"><small>${esc(T(L2("Read or paraphrase", "Lee o parafrasea")))}${b[2] ? ` · <span class="qs-when">${esc(tx(b[2]))}</span>` : ""}</small>${tx(v).split("\n\n").map(x => `<p>${fmt(x)}</p>`).join("")}</div>`;
     if (k === "gm") return `<div class="qs-gm"><small>${esc(T(L2("Game master", "Director de juego")))}</small><p>${fmt(tx(v))}</p></div>`;
     if (k === "test") return `<div class="qs-test">&#127922;&#xFE0E; ${fmt(tx(v))}</div>`;
     if (k === "ul") return `<ul class="qs-ul">${v.map(t => `<li>${fmt(tx(t))}</li>`).join("")}</ul>`;

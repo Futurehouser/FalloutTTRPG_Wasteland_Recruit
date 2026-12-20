@@ -753,7 +753,7 @@ body.walkers-on .page.active { padding-bottom: 140px; }
 .qs-say { margin: 12px 0; padding: 10px 14px; border-radius: 10px; background: #020c05; border: 1px solid #0f7a3f; color: #8fe6b2;
   font-family: "Courier New", monospace; font-size: 14.5px; }
 .qs-say small, .qs-gm small { display: block; font: 700 11px/1 system-ui, sans-serif; text-transform: uppercase; letter-spacing: 1px; margin-top: 2px; }
-.qs-say small { color: #1bff80; }
+.qs-say small { color: #1bff80; } .qs-say .qs-when { color: #8fe6b2; text-transform: none; letter-spacing: 0; font-weight: 600; }
 .qs-say p { margin: 8px 0; }
 .qs-gm { margin: 12px 0; padding: 10px 14px; border-radius: 10px; border: 1px dashed var(--amber-d); background: rgba(240, 190, 40, .06); }
 .qs-gm small { color: var(--amber); }
