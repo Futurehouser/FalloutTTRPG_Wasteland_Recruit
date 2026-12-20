@@ -983,5 +983,7 @@ const Maps = (() => {
 
   // the quest guide maps, for the quest editor's map list
   const quests = () => QUESTS.map(q => ({ id: q.id, name: T(q.name) }));
-  return { show, back, openQuest: openFromGuide, quests, kit: { D, rng, ICON, KIND, beep, L, renderList } };
+  // quest files (quest_*.js) add their own maps: the quest card on this page and its maps
+  function addQuest(q, maps) { if (!QUESTS.some(x => x.id === q.id)) QUESTS.push(q); Object.assign(MAPS, maps); }
+  return { show, back, openQuest: openFromGuide, quests, addQuest, kit: { D, rng, ICON, KIND, beep, L, renderList } };
 })();
